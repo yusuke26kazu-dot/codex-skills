@@ -516,8 +516,7 @@ function runValidationChecks() {
         }
     });
 
-    // Tracking for transport project ID consistency
-    let transportProjIds = {};
+    const isPassionProject = id => id.normalize('NFKC') === '1000(パッションリーダーズ)';
 
     // Validate Row by Row
     allRowsData.forEach(row => {
@@ -529,12 +528,12 @@ function runValidationChecks() {
         } else {
             const hasValidProjId = row.projId.includes('電子雑誌') || 
                                   row.projId.includes('飲食') || 
-                                  row.projId.includes('パッションリーダーズ');
+                                  isPassionProject(row.projId);
             if (!hasValidProjId) {
                 addRowIssue(row, 'error', 'プロジェクトID不正', 'プロジェクトIDが「電子雑誌」「飲食」または「パッションリーダーズ」のいずれでもありません。', 'プロジェクトID');
             } else {
-                const hasPassionId = row.projId.includes('パッションリーダーズ');
-                const hasPassionPurpose = row.remarks.includes('利用目的【パッションリーダーズ手伝いのため】');
+                const hasPassionId = isPassionProject(row.projId);
+                const hasPassionPurpose = row.remarks.normalize('NFKC').includes('利用目的【パッションリーダーズ手伝いのため】');
                 if (hasPassionId && !hasPassionPurpose) {
                     addRowIssue(row, 'error', 'プロジェクトID不整合', 'プロジェクトIDが「パッションリーダーズ」ですが、備考欄に「利用目的【パッションリーダーズ手伝いのため】」が記載されていません。', '備考・メモ');
                 } else if (!hasPassionId && hasPassionPurpose) {
@@ -586,8 +585,8 @@ function runValidationChecks() {
             if (hasCommuteKeyword) {
                 addRowIssue(row, 'error', '経費科目エラー（通勤費）', '支払先内容に「出社」または「帰宅」が含まれていますが、経費科目が「交通費」になっています。通勤の精算には「通勤費」を選択してください。', '経費科目');
             } else {
-                const isPassionLeaders = row.projId && row.projId.includes('パッションリーダーズ') && row.remarks.includes('利用目的【パッションリーダーズ手伝いのため】');
-                const hasPassionPurpose = row.remarks.includes('利用目的【パッションリーダーズ手伝いのため】');
+                const isPassionLeaders = row.projId && isPassionProject(row.projId) && row.remarks.normalize('NFKC').includes('利用目的【パッションリーダーズ手伝いのため】');
+                const hasPassionPurpose = row.remarks.normalize('NFKC').includes('利用目的【パッションリーダーズ手伝いのため】');
                 if (!isPassionLeaders && !hasPassionPurpose) {
                     if (!row.remarks.includes('【旅色営業のため】')) {
                         addRowIssue(row, 'warning', '利用目的不備', '交通費の備考欄に利用目的「【旅色営業のため】」が含まれていません。', '備考・メモ');
@@ -595,10 +594,6 @@ function runValidationChecks() {
                 }
             }
             
-            // 2.2 プロジェクトID一貫性のための収集
-            if (row.projId) {
-                transportProjIds[row.projId] = (transportProjIds[row.projId] || 0) + 1;
-            }
 
             // 2.3 新幹線チェック
             if (row.payee.includes('新幹線') || row.remarks.includes('新幹線')) {
@@ -653,8 +648,8 @@ function runValidationChecks() {
                 addRowIssue(row, 'error', '駐車場支払先エラー', '支払先内容がルート表記（→や⇔）になっています。管理会社名を記載してください。', '支払先内容');
             }
             // 4.2 利用目的チェック
-            const isPassionLeaders = row.projId && row.projId.includes('パッションリーダーズ') && row.remarks.includes('利用目的【パッションリーダーズ手伝いのため】');
-            const hasPassionPurpose = row.remarks.includes('利用目的【パッションリーダーズ手伝いのため】');
+            const isPassionLeaders = row.projId && isPassionProject(row.projId) && row.remarks.normalize('NFKC').includes('利用目的【パッションリーダーズ手伝いのため】');
+            const hasPassionPurpose = row.remarks.normalize('NFKC').includes('利用目的【パッションリーダーズ手伝いのため】');
             if (!isPassionLeaders && !hasPassionPurpose) {
                 if (!row.remarks.includes('【旅色営業のため】')) {
                     addRowIssue(row, 'warning', '利用目的不備', '駐車場の備考欄に利用目的「【旅色営業のため】」が含まれていません。', '備考・メモ');
@@ -681,20 +676,6 @@ function runValidationChecks() {
 
         }
     });
-
-    // 2.2 プロジェクトID一貫性チェック（全体評価）
-    const projIdKeys = Object.keys(transportProjIds);
-    if (projIdKeys.length > 1) {
-        // Multi project IDs used in transportation. Let's add warnings/errors to all transportation rows
-        allRowsData.forEach(row => {
-            const isNormalTransport = row.category.startsWith('交通費') && 
-                                      !row.category.includes('駐車場') && 
-                                      !row.category.includes('ガソリン');
-            if (isNormalTransport) {
-                addRowIssue(row, 'error', '交通費プロジェクトID不一致', `交通費のプロジェクトIDが一貫していません。明細内で複数のプロジェクトID（${projIdKeys.join(', ')}）が混在しています。`, 'プロジェクトID');
-            }
-        });
-    }
 
     // --- 3. 通勤費ルール (日別統合判定) ---
     if (homeStation) {
